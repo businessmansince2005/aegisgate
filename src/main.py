@@ -1,0 +1,93 @@
+import time, uuid, json, os, asyncio
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Depends, Header, HTTPException, Request
+from pydantic import BaseModel, Field
+from redis.asyncio import Redis
+from . import db
+from .auth import virtual_key, require_admin, digest
+from .proxy import complete
+
+redis = None
+
+@asynccontextmanager
+async def lifespan(app):
+    global redis
+    await db.connect()
+    redis = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
+    yield
+    await redis.aclose(); await db.close()
+
+app = FastAPI(title="aegisgate", lifespan=lifespan)
+class KeyCreate(BaseModel):
+    owner_team: str
+    allowed_models: list[str] = ["mock-echo"]
+    allowed_tools: list[str] = []
+    rpm_limit: int = 60
+    tpm_limit: int = 60000
+    daily_budget_usd: float = 10
+    pii_mode: str = "mask"
+
+@app.get('/health')
+async def health():
+    return {"status":"ok", "redis": await redis.ping() if redis else False}
+
+@app.post('/admin/keys')
+async def add_key(spec: KeyCreate, authorization: str = Header(default="")):
+    require_admin(authorization)
+    kid = uuid.uuid4().hex[:12]; secret = uuid.uuid4().hex
+    await db.create_key({"id":kid,"secret_hash":digest(secret),"owner_team":spec.owner_team,"allowed_models":json.dumps(spec.allowed_models),"allowed_tools":json.dumps(spec.allowed_tools),"rpm_limit":spec.rpm_limit,"tpm_limit":spec.tpm_limit,"daily_budget_usd":spec.daily_budget_usd,"pii_mode":spec.pii_mode})
+    await redis.set(f"key:{kid}:active", "1")
+    return {"key_id":kid,"key":f"ag_live_{kid}_{secret}"}
+
+@app.post('/admin/keys/{key_id}/revoke')
+async def revoke_key(key_id: str, authorization: str = Header(default="")):
+    require_admin(authorization); await db.revoke(key_id); await redis.delete(f"key:{key_id}:active")
+    return {"revoked":True}
+
+@app.post('/v1/chat/completions')
+async def chat(body: dict, request: Request, key=Depends(virtual_key)):
+    start=time.perf_counter(); model=body.get('model',''); allowed=key['allowed_models']
+    if isinstance(allowed,str): allowed=json.loads(allowed)
+    if model not in allowed: raise HTTPException(403,"model not allowed")
+    if not await redis.exists(f"key:{key['id']}:active"): raise HTTPException(401,"key revoked")
+    from .limiter import enforce
+    prompt=' '.join(str(m.get('content','')) for m in body.get('messages',[]))
+    await enforce(redis,key,max(1,len(prompt)//4))
+    from .guardrails import inspect_prompt, redact
+    score=inspect_prompt(prompt)
+    if score >= 0.8: raise HTTPException(400,detail={"error":"guardrail_violation","score":score})
+    clean,count=redact(prompt)
+    if key['pii_mode']=='block' and count: raise HTTPException(400,detail={"error":"pii_detected"})
+    if key['pii_mode']=='mask':
+        left=clean
+        for m in body.get('messages',[]):
+            if m.get('role')=='user': m['content'],_=redact(str(m.get('content','')))
+    from .cache import lookup, store
+    bypass=request.headers.get('cache-control','').lower()=='no-cache'
+    if body.get('temperature',0)<=0.2 and not bypass:
+        hit,similarity=await lookup(redis,model,prompt)
+        if hit:
+            hit['headers']={"X-Cache":"HIT","X-Cache-Similarity":str(similarity)}
+            return hit
+    out=await complete(model,body.get('messages',[]),body.get('max_tokens',256))
+    p=out.get('usage',{}).get('prompt_tokens',max(1,len(prompt)//4)); c=out.get('usage',{}).get('completion_tokens',1)
+    cost=(p+c)*0.000001
+    await enforce(redis,key,0,cost=cost)
+    if body.get('temperature',0)<=0.2 and not bypass: await store(redis,model,prompt,out)
+    from .telemetry import enqueue
+    enqueue({"request_id":str(uuid.uuid4()),"key_id":key['id'],"team":key['owner_team'],"model":model,"cache_status":"MISS","pii_masked_count":count,"guardrail_status":"allow","prompt_tokens":p,"completion_tokens":c,"estimated_cost_usd":cost,"gateway_overhead_ms":max(0,(time.perf_counter()-start)*1000),"total_latency_ms":(time.perf_counter()-start)*1000})
+    return out
+
+@app.post('/v1/tools/execute')
+async def tools_execute(body: dict, key=Depends(virtual_key)):
+    names=key['allowed_tools']; names=json.loads(names) if isinstance(names,str) else names
+    name=body.get('tool_name',''); args=body.get('arguments',{})
+    if name not in names: raise HTTPException(403,"tool not allowed")
+    if name=='query_readonly' and any(w in str(args.get('query','')).lower() for w in ('insert ','update ','delete ','drop ','alter ')):
+        raise HTTPException(400,"read-only query rejected")
+    if name=='refund' and not 0 <= float(args.get('amount',-1)) <= 500: raise HTTPException(400,"refund amount out of range")
+    return {"ok":True,"tool_name":name,"result":{"accepted":True}}
+
+@app.get('/v1/metrics/summary')
+async def summary():
+    return {"p50_overhead_ms":0,"p95_overhead_ms":0,"cache_hit_rate":0,"blocked_injections":0,"spend_by_team":{}}

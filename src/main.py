@@ -55,16 +55,20 @@ async def chat(body: dict, request: Request, key=Depends(virtual_key)):
     if not await redis.exists(f"key:{key['id']}:active"): raise HTTPException(401,"key revoked")
     from .limiter import enforce
     prompt=' '.join(str(m.get('content','')) for m in body.get('messages',[]))
-    await enforce(redis,key,max(1,len(prompt)//4))
+    estimated_prompt=max(1,len(prompt)//4)
+    estimated_completion=int(body.get("max_tokens",256))
+    estimated_cost=(estimated_prompt+estimated_completion)*0.000001
+    await enforce(redis,key,estimated_prompt+estimated_completion)
     from .guardrails import inspect_prompt, redact
     score=inspect_prompt(prompt)
     if score >= 0.8:
         await redis.incr("metrics:blocked")
+        from .telemetry import enqueue
+        enqueue({"request_id":str(uuid.uuid4()),"key_id":key['id'],"team":key['owner_team'],"model":model,"cache_status":"BYPASS","pii_masked_count":0,"guardrail_status":"blocked","prompt_tokens":max(1,len(prompt)//4),"completion_tokens":0,"estimated_cost_usd":0,"gateway_overhead_ms":(time.perf_counter()-start)*1000,"total_latency_ms":(time.perf_counter()-start)*1000})
         raise HTTPException(400,detail={"error":"guardrail_violation","score":score})
     clean,count=redact(prompt)
     if key['pii_mode']=='block' and count: raise HTTPException(400,detail={"error":"pii_detected"})
     if key['pii_mode']=='mask':
-        left=clean
         for m in body.get('messages',[]):
             if m.get('role')=='user': m['content'],_=redact(str(m.get('content','')))
     from .cache import lookup, store
@@ -73,11 +77,15 @@ async def chat(body: dict, request: Request, key=Depends(virtual_key)):
         hit,similarity=await lookup(redis,model,prompt)
         if hit:
             from fastapi.responses import JSONResponse
+            elapsed=(time.perf_counter()-start)*1000
+            usage=hit.get("usage",{})
+            from .telemetry import enqueue
+            enqueue({"request_id":str(uuid.uuid4()),"key_id":key['id'],"team":key['owner_team'],"model":model,"cache_status":"HIT","pii_masked_count":count,"guardrail_status":"allow","prompt_tokens":usage.get("prompt_tokens",estimated_prompt),"completion_tokens":usage.get("completion_tokens",0),"estimated_cost_usd":0,"gateway_overhead_ms":elapsed,"total_latency_ms":elapsed})
             return JSONResponse(hit, headers={"X-Cache":"HIT","X-Cache-Similarity":str(round(similarity,4))})
+    await enforce(redis,key,0,cost=estimated_cost)
     out=await complete(model,body.get('messages',[]),body.get('max_tokens',256))
     p=out.get('usage',{}).get('prompt_tokens',max(1,len(prompt)//4)); c=out.get('usage',{}).get('completion_tokens',1)
-    cost=(p+c)*0.000001
-    await enforce(redis,key,0,cost=cost)
+    cost=estimated_cost
     if body.get('temperature',0)<=0.2 and not bypass: await store(redis,model,prompt,out)
     from .telemetry import enqueue
     enqueue({"request_id":str(uuid.uuid4()),"key_id":key['id'],"team":key['owner_team'],"model":model,"cache_status":"MISS","pii_masked_count":count,"guardrail_status":"allow","prompt_tokens":p,"completion_tokens":c,"estimated_cost_usd":cost,"gateway_overhead_ms":max(0,(time.perf_counter()-start)*1000),"total_latency_ms":(time.perf_counter()-start)*1000})

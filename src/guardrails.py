@@ -28,7 +28,7 @@ PII=[
  (re.compile(r'\b[A-Z]{5}[0-9]{4}[A-Z]\b'),lambda m:'[PAN]'),
  (re.compile(r'(?<!\d)(?:\d[ -]*?){13,19}(?!\d)'),lambda m:'[CARD]' if valid_luhn(m.group()) else None),
  (re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'),lambda m:'[EMAIL]'),
- (re.compile(r'(?<!\w)(?:\+?\d[ .()-]?){10,13}(?!\w)'),lambda m:'[PHONE]'),
+ (re.compile(r'(?<!\d)(?:\+91[ .-]?)?[6-9]\d{9}(?!\d)'),lambda m:'[PHONE]'),
  (re.compile(r'(?i)\b(?:Bearer\s+|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,})\S*'),lambda m:'[TOKEN]')]
 def redact(text):
     count=0

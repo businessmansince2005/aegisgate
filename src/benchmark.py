@@ -17,13 +17,13 @@ async def main():
             work.append((path,body))
         results=[]
         for concurrency in (1,10,25):
-            sem=asyncio.Semaphore(concurrency); lat=[]; hit_lat=[]; ok=0; hit=0
+            sem=asyncio.Semaphore(concurrency); lat=[]; hit_lat=[]; ok=0; hit=0; blocked=0
             async def one(path,body):
-                nonlocal ok,hit
+                nonlocal ok,hit,blocked
                 async with sem:
-                    t=time.perf_counter(); resp=await c.post(BASE+path,headers=auth,json=body); duration=(time.perf_counter()-t)*1000; lat.append(duration); is_hit=resp.headers.get('X-Cache')=='HIT'; hit+=is_hit; hit_lat.append(duration) if is_hit else None; ok+=resp.status_code in (200,400)
+                    t=time.perf_counter(); resp=await c.post(BASE+path,headers=auth,json=body); duration=(time.perf_counter()-t)*1000; lat.append(duration); is_hit=resp.headers.get('X-Cache')=='HIT'; hit+=is_hit; hit_lat.append(duration) if is_hit else None; ok+=resp.status_code in (200,400); blocked+=resp.status_code==400 and path=='/v1/chat/completions'
             start=time.perf_counter(); await asyncio.gather(*(one(*x) for x in work)); elapsed=time.perf_counter()-start
-            results.append({'concurrency':concurrency,'requests':len(work),'accepted_or_guardrail_blocked':ok,'cache_hits':hit,'cache_hit_mean_latency_ms':statistics.mean(hit_lat) if hit_lat else None,'elapsed_seconds':elapsed,'throughput_rps':len(work)/elapsed,'latency_p50_ms':statistics.median(lat),'latency_p95_ms':sorted(lat)[int(.95*(len(lat)-1))]})
+            results.append({'concurrency':concurrency,'requests':len(work),'accepted_or_guardrail_blocked':ok,'cache_hits':hit,'guardrail_blocked_count':blocked,'guardrail_block_rate':blocked/len(work),'cache_hit_mean_latency_ms':statistics.mean(hit_lat) if hit_lat else None,'elapsed_seconds':elapsed,'throughput_rps':len(work)/elapsed,'latency_p50_ms':statistics.median(lat),'latency_p95_ms':sorted(lat)[int(.95*(len(lat)-1))]})
     with open('artifacts/benchmark_results.json','w') as f: json.dump({'measurements':results},f,indent=2)
     print(json.dumps({'measurements':results},indent=2))
 if __name__=='__main__': asyncio.run(main())

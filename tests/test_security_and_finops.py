@@ -83,3 +83,20 @@ async def test_semantic_cache_hit_and_no_cache_request_header():
     assert result==item['response'] and score>=0.92
     headers={'cache-control':'no-cache'}
     assert headers.get('cache-control')=='no-cache'
+
+
+@pytest.mark.asyncio
+async def test_tool_schemas_enforced_by_execute_endpoint_and_order_ids():
+    from src.main import tools_execute
+    from fastapi import HTTPException
+    allowed={'allowed_tools':['refund','sql_readonly_query']}
+    assert (await tools_execute({'tool_name':'refund','arguments':{'amount':25}},allowed))['ok']
+    with pytest.raises(HTTPException) as exc:
+        await tools_execute({'tool_name':'refund','arguments':{'amount':900}},allowed)
+    assert exc.value.status_code==400
+    assert (await tools_execute({'tool_name':'sql_readonly_query','arguments':{'query':'SELECT 1'}},allowed))['ok']
+    with pytest.raises(HTTPException) as exc:
+        await tools_execute({'tool_name':'sql_readonly_query','arguments':{'query':'DROP TABLE accounts'}},allowed)
+    assert exc.value.status_code==400
+    assert redact('Order ID: 4532015112830366')[0] == 'Order ID: 4532015112830366'
+    assert redact('ORD-123456789006')[0] == 'ORD-123456789006'

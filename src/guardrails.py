@@ -37,6 +37,7 @@ def redact(text):
             nonlocal count
             value=replace(m)
             if value is None:return m.group()
+            if value in ('[CARD]', '[AADHAAR]') and re.search(r'(?i)(?:\b(?:order|invoice|ticket|reference)\s*(?:id|number|no\.?|#)?|\b(?:ord|inv|ref)[-_ #:]?)\s*[:#-]?\s*$', text[max(0,m.start()-32):m.start()]): return m.group()
             count+=1; return value
         text=pattern.sub(sub,text)
     return text,count

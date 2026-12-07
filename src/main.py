@@ -106,12 +106,16 @@ async def chat(body: dict, request: Request, key=Depends(virtual_key)):
 
 @app.post('/v1/tools/execute')
 async def tools_execute(body: dict, key=Depends(virtual_key)):
+    from jsonschema import ValidationError
+    from .tools import TOOL_SCHEMAS, validate_tool_arguments
     names=key['allowed_tools']; names=json.loads(names) if isinstance(names,str) else names
     name=body.get('tool_name',''); args=body.get('arguments',{})
     if name not in names: raise HTTPException(403,"tool not allowed")
-    if name=='query_readonly' and any(w in str(args.get('query','')).lower() for w in ('insert ','update ','delete ','drop ','alter ')):
-        raise HTTPException(400,"read-only query rejected")
-    if name=='refund' and not 0 <= float(args.get('amount',-1)) <= 500: raise HTTPException(400,"refund amount out of range")
+    if name not in TOOL_SCHEMAS: raise HTTPException(400,"tool has no registered schema")
+    try:
+        validate_tool_arguments(name,args)
+    except (ValidationError, ValueError, TypeError) as exc:
+        raise HTTPException(400,detail={"error":"invalid_tool_arguments","message":str(exc)}) from exc
     return {"ok":True,"tool_name":name,"result":{"accepted":True}}
 
 @app.get('/v1/metrics/summary')

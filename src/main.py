@@ -13,8 +13,11 @@ redis = None
 async def lifespan(app):
     global redis
     await db.connect()
+    from .telemetry import run_writer
+    writer = asyncio.create_task(run_writer())
     redis = Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
     yield
+    writer.cancel()
     await redis.aclose(); await db.close()
 
 app = FastAPI(title="aegisgate", lifespan=lifespan)
@@ -55,7 +58,9 @@ async def chat(body: dict, request: Request, key=Depends(virtual_key)):
     await enforce(redis,key,max(1,len(prompt)//4))
     from .guardrails import inspect_prompt, redact
     score=inspect_prompt(prompt)
-    if score >= 0.8: raise HTTPException(400,detail={"error":"guardrail_violation","score":score})
+    if score >= 0.8:
+        await redis.incr("metrics:blocked")
+        raise HTTPException(400,detail={"error":"guardrail_violation","score":score})
     clean,count=redact(prompt)
     if key['pii_mode']=='block' and count: raise HTTPException(400,detail={"error":"pii_detected"})
     if key['pii_mode']=='mask':
@@ -67,8 +72,8 @@ async def chat(body: dict, request: Request, key=Depends(virtual_key)):
     if body.get('temperature',0)<=0.2 and not bypass:
         hit,similarity=await lookup(redis,model,prompt)
         if hit:
-            hit['headers']={"X-Cache":"HIT","X-Cache-Similarity":str(similarity)}
-            return hit
+            from fastapi.responses import JSONResponse
+            return JSONResponse(hit, headers={"X-Cache":"HIT","X-Cache-Similarity":str(round(similarity,4))})
     out=await complete(model,body.get('messages',[]),body.get('max_tokens',256))
     p=out.get('usage',{}).get('prompt_tokens',max(1,len(prompt)//4)); c=out.get('usage',{}).get('completion_tokens',1)
     cost=(p+c)*0.000001
@@ -90,4 +95,7 @@ async def tools_execute(body: dict, key=Depends(virtual_key)):
 
 @app.get('/v1/metrics/summary')
 async def summary():
-    return {"p50_overhead_ms":0,"p95_overhead_ms":0,"cache_hit_rate":0,"blocked_injections":0,"spend_by_team":{}}
+    async with db.pool.acquire() as c:
+        rows=await c.fetch("select team, percentile_cont(0.5) within group(order by gateway_overhead_ms) p50, percentile_cont(0.95) within group(order by gateway_overhead_ms) p95, count(*) n, count(*) filter(where cache_status='HIT') hits, sum(estimated_cost_usd) spend from audit group by team")
+    total=sum(r['n'] for r in rows); hits=sum(r['hits'] for r in rows)
+    return {"p50_overhead_ms":sorted([float(r['p50'] or 0) for r in rows])[len(rows)//2] if rows else 0,"p95_overhead_ms":max([float(r['p95'] or 0) for r in rows],default=0),"cache_hit_rate":hits/total if total else 0,"blocked_injections":int(await redis.get('metrics:blocked') or 0),"spend_by_team":{r['team']:float(r['spend'] or 0) for r in rows}}

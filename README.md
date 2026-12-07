@@ -58,3 +58,8 @@ Measured on the local Docker Compose stack with 300 requests per concurrency lev
 3. `python3 -m src.benchmark`
 
 Create a key with `POST /admin/keys` and `Authorization: Bearer local-admin-token`. The returned virtual key is the only credential clients send to Aegisgate.
+
+
+## Operator console
+
+The FastAPI root serves a responsive console that reads live gateway health and audit aggregates, creates and revokes virtual keys, and sends chat and tool-policy requests through the API. It does not store credentials in browser storage. The local Compose admin token is `local-admin-token`; set `ADMIN_TOKEN` to a private deployment secret. For a separately hosted console, set `CORS_ORIGINS` to its exact origin. Same-origin deployment needs no CORS setting. The root response revalidates on each visit.

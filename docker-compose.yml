@@ -6,7 +6,8 @@ services:
       DATABASE_URL: postgres://aegis:aegis@postgres:5432/aegis
       REDIS_URL: redis://redis:6379/0
       MOCK_UPSTREAM: "true"
-      ADMIN_TOKEN: local-admin-token
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-local-admin-token}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     depends_on: [postgres, redis]
   postgres:
     image: postgres:16-alpine

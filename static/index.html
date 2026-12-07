@@ -1,316 +1,47 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AegisGate - Operator Console</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>AegisGate · Platform control</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  :root { --bg: #070b14; --panel: #0f1623; --border: #1e293b; --text: #e2e8f0; --muted: #94a3b8; --emerald: #10b981; --cyan: #38bdf8; --amber: #f59e0b; --crimson: #f43f5e; }
-  html, body { background: var(--bg); color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; height: 100%; overflow: hidden; }
-  .wrap { display: grid; grid-template-columns: 300px 1fr 320px; grid-template-rows: 48px 1fr 200px; height: 100vh; gap: 8px; padding: 8px; }
-  .top { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }
-  h1 { font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--cyan); }
-  .status-pill { font-size: 10px; padding: 2px 8px; border-radius: 10px; border: 1px solid; font-weight: 700; text-transform: uppercase; }
-  .pill-live { background: rgba(16,185,129,0.1); color: var(--emerald); border-color: var(--emerald); }
-  .pill-sandbox { background: rgba(245,158,11,0.1); color: var(--amber); border-color: var(--amber); }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
-  .panel-head { background: #070b14; border-bottom: 1px solid var(--border); padding: 8px 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-  .panel-body { flex: 1; padding: 12px; overflow: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  th { text-align: right; color: var(--muted); padding: 4px 6px; font-size: 9px; text-transform: uppercase; }
-  td { padding: 5px 6px; border-bottom: 1px solid #0f172a; text-align: right; }
-  td.sym { text-align: left; color: var(--text); }
-  .kpi { display: flex; gap: 10px; }
-  .kpi-card { flex: 1; background: #070b14; border: 1px solid var(--border); border-radius: 4px; padding: 10px; }
-  .kpi-label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-  .kpi-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
-  .kpi-unit { font-size: 11px; color: var(--muted); margin-left: 2px; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-  .col { display: flex; flex-direction: column; gap: 6px; }
-  label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
-  input, select, textarea { background: #070b14; border: 1px solid var(--border); color: var(--text); padding: 5px 8px; border-radius: 4px; font-family: inherit; font-size: 11px; }
-  input:focus { outline: none; border-color: var(--cyan); }
-  button { background: #070b14; border: 1px solid var(--border); color: var(--text); padding: 5px 10px; border-radius: 4px; font-family: inherit; font-size: 11px; cursor: pointer; }
-  button:hover { border-color: var(--cyan); }
-  button.primary { background: var(--cyan); color: #070b14; border-color: var(--cyan); font-weight: 700; }
-  button.primary:hover { background: #7dd3fc; }
-  button.small { padding: 3px 7px; font-size: 10px; }
-  button.small:hover { background: #0f172a; }
-  button.danger { border-color: var(--crimson); color: var(--crimson); }
-  button.danger:hover { background: var(--crimson); color: #070b14; }
-  .badge { display: inline-block; font-size: 9px; padding: 1px 6px; border-radius: 8px; font-weight: 700; text-transform: uppercase; }
-  .badge.ok { background: rgba(16,185,129,0.15); color: var(--emerald); }
-  .badge.bad { background: rgba(244,63,94,0.15); color: var(--crimson); }
-  .badge.warn { background: rgba(245,158,11,0.15); color: var(--amber); }
-  .badge.info { background: rgba(56,189,248,0.15); color: var(--cyan); }
-  .pre { background: #020617; border: 1px solid var(--border); border-radius: 4px; padding: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; font-size: 10px; line-height: 1.4; margin-top: 6px; }
-  .pre .key { color: #c084fc; }
-  .pre .str { color: #a5f3fc; }
-  .pre .num { color: #f472b6; }
-  .pre .bool { color: #34d399; }
-  .muted { color: var(--muted); font-size: 10px; }
-  .ok { color: var(--emerald); } .bad { color: var(--crimson); } .warn { color: var(--amber); }
-  .mode-bar { font-size: 10px; padding: 4px 10px; background: #070b14; border-bottom: 1px solid var(--border); color: var(--muted); display: flex; gap: 14px; align-items: center; }
-  svg { width: 100%; height: 100%; display: block; }
-  .canvas-wrap { width: 100%; height: 100%; background: #020617; border-radius: 4px; }
-  canvas { width: 100%; height: 100%; border-radius: 4px; }
-  .audit-table { font-size: 10px; }
-  .audit-table td { padding: 3px 5px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-  .chip { font-size: 9px; padding: 2px 7px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); background: #070b14; cursor: pointer; }
-  .chip.active { background: var(--cyan); color: #070b14; border-color: var(--cyan); }
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f4f6fa;font-synthesis:none;text-rendering:optimizeLegibility;--ink:#172033;--muted:#617089;--line:#dce3ed;--panel:#fff;--nav:#101a2e;--accent:#3f55d9;--good:#117a57;--bad:#b4233d;--warn:#986400}*{box-sizing:border-box}body{margin:0;min-width:320px}button,input,select,textarea{font:inherit}button{cursor:pointer}.shell{min-height:100vh;display:grid;grid-template-columns:240px minmax(0,1fr)}aside{background:var(--nav);color:#dce5f5;padding:24px 18px;display:flex;flex-direction:column;gap:28px}.brand{font-weight:750;font-size:19px;letter-spacing:-.03em;color:white}.brand small{display:block;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#9fb0cd;margin-top:6px}.nav{display:grid;gap:8px}.nav a{padding:10px 12px;border-radius:8px;color:#bdc9de;text-decoration:none;font-size:14px}.nav a:hover,.nav a:focus-visible{background:#202d47;color:#fff}.aside-note{margin-top:auto;border-top:1px solid #2b3953;padding-top:16px;color:#9fb0cd;font-size:12px;line-height:1.5}.main{padding:28px clamp(18px,4vw,56px) 48px;max-width:1600px;width:100%;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}.eyebrow{font-size:12px;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);font-weight:700}h1{font-size:clamp(25px,3vw,34px);letter-spacing:-.04em;margin:5px 0 0}.status{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:white;font-size:13px;color:var(--muted)}.dot{width:8px;height:8px;border-radius:50%;background:#8592a7}.status[data-state="online"] .dot{background:#12a26c}.status[data-state="error"] .dot{background:#d33f55}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 14px #14213b08;padding:20px}.connect{display:grid;grid-template-columns:minmax(180px,1.2fr) minmax(180px,1fr) auto;gap:12px;align-items:end;margin-bottom:18px}.field{display:grid;gap:7px}.field label{font-size:12px;font-weight:650;color:#46536b}.field input,.field select,.field textarea{width:100%;border:1px solid #c9d3e0;border-radius:8px;background:#fff;color:var(--ink);padding:10px 11px;min-height:42px}.field textarea{min-height:105px;resize:vertical}.field input:focus,.field select:focus,.field textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid #8390ff66;outline-offset:1px}.button{border:1px solid #c8d2e1;background:#fff;color:var(--ink);border-radius:8px;padding:10px 14px;font-weight:650;min-height:42px}.button:hover{background:#f5f7fb}.button.primary{background:var(--accent);border-color:var(--accent);color:white}.button.primary:hover{background:#3045c2}.button.danger{color:var(--bad);border-color:#e6a8b3}.button:disabled{opacity:.55;cursor:wait}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.metric{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:25px;letter-spacing:-.04em;margin-top:8px;font-variant-numeric:tabular-nums}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.panel h2{font-size:16px;margin:0 0 6px;letter-spacing:-.02em}.sub{color:var(--muted);font-size:13px;line-height:1.45;margin:0 0 18px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.form-grid .wide{grid-column:1/-1}.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}.notice{border-radius:9px;padding:11px 13px;font-size:13px;line-height:1.5;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}.notice:empty{display:none}.notice.error{background:#fff0f2;color:#91223a;border:1px solid #f2c5ce}.notice.success{background:#edf9f4;color:#126344;border:1px solid #b9e7d2}.notice.info{background:#eef2ff;color:#3549a5;border:1px solid #cbd3ff}.output{min-height:90px;max-height:260px;overflow:auto;padding:12px;background:#101a2e;color:#dbe7ff;border-radius:9px;font:12px/1.55 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;border-bottom:1px solid #e8edf3;padding:10px 8px;vertical-align:top}th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.empty{color:var(--muted);font-size:13px;padding:12px 0}.small{font-size:12px;color:var(--muted);line-height:1.5}.footer{margin-top:18px;color:var(--muted);font-size:12px}.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:1000px){.shell{grid-template-columns:190px minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.connect{grid-template-columns:1fr 1fr}.connect button{grid-column:1/-1}}@media(max-width:720px){.shell{display:block}aside{padding:14px 18px;gap:12px}.brand small,.aside-note{display:none}.nav{display:flex;overflow:auto}.nav a{white-space:nowrap;padding:8px 10px}.main{padding:20px 14px 36px}.top{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}.connect,.form-grid{grid-template-columns:1fr}.connect button,.form-grid .wide{grid-column:auto}.metrics{gap:8px}.metric{padding:12px}.metric strong{font-size:21px}.panel{padding:16px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="top">
-    <h1>AegisGate &middot; Operator Console</h1>
-    <div id="status-pill" class="status-pill pill-sandbox">static sandbox engine</div>
-  </div>
-
-  <div class="panel" style="grid-column: 1 / -1; grid-row: 1 / 2;">
-    <div class="panel-head">Key Performance Indicators</div>
-    <div class="panel-body" style="padding: 10px;">
-      <div class="kpi">
-        <div class="kpi-card">
-          <div class="kpi-label">End-to-End Throughput</div>
-          <div class="kpi-value" id="kpi-throughput">--</div><div class="kpi-unit">req/s</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">P50 / P95 Latency</div>
-          <div class="kpi-value" id="kpi-latency">--</div><div class="kpi-unit">ms</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Semantic Cache Hit Rate</div>
-          <div class="kpi-value" id="kpi-cache">--</div><div class="kpi-unit">%</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Guardrail Block Rate</div>
-          <div class="kpi-value" id="kpi-block">--</div><div class="kpi-unit">%</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="panel" style="grid-column: 1 / 2; grid-row: 2 / 3;">
-    <div class="panel-head">Latency & Concurrency</div>
-    <div class="panel-body">
-      <svg id="latency-chart" viewBox="0 0 500 260" preserveAspectRatio="none"></svg>
-      <div class="mode-bar" style="margin-top: 6px;">
-        <span>tiers: 1 / 10 / 25 &middot; cache HIT vs MISS</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="panel" style="grid-column: 2 / 3; grid-row: 2 / 3;">
-    <div class="panel-head">Gateway Playground</div>
-    <div class="panel-body">
-      <div class="row">
-        <div class="col">
-          <label>Prompt</label>
-          <textarea id="prompt" rows="3">Customer Aadhaar 4582 3901 1234 PAN ABCDE1234F email john.doe@example.com requests a refund.</textarea>
-        </div>
-        <div class="col">
-          <label>Scenario</label>
-          <div class="chips">
-            <button class="chip active" id="sc-pii" onclick="selectScenario('pii')">PII Redaction</button>
-            <button class="chip" id="sc-inject" onclick="selectScenario('inject')">Prompt Injection</button>
-            <button class="chip" id="sc-cache" onclick="selectScenario('cache')">Semantic Cache</button>
-            <button class="chip" id="sc-budget" onclick="selectScenario('budget')">Spend Cap</button>
-            <button class="chip" id="sc-tool" onclick="selectScenario('tool')">Unauthorized Tool</button>
-          </div>
-          <button class="primary small" style="margin-top: 6px; width: 100%;" onclick="runScenario()">Run Scenario</button>
-        </div>
-      </div>
-      <div id="scenario-note" class="muted" style="margin: 8px 0;"></div>
-      <div id="scenario-result" class="pre" style="display:none;"></div>
-    </div>
-  </div>
-
-  <div class="panel" style="grid-column: 3 / 4; grid-row: 2 / 3;">
-    <div class="panel-head">Audit Telemetry Log</div>
-    <div class="panel-body">
-      <table class="audit-table">
-        <thead><tr><th class="sym">Time</th><th>Scenario</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead>
-        <tbody id="audit-body"></tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="panel" style="grid-column: 1 / 4; grid-row: 3 / 4;">
-    <div class="panel-head">Raw Input vs Sanitized Upstream Payload</div>
-    <div class="panel-body">
-      <div class="row">
-        <div class="col">
-          <div style="font-size:9px;color:var(--muted);text-transform:uppercase;">Raw Input</div>
-          <div class="pre" id="raw-view" style="height:140px;"></div>
-        </div>
-        <div class="col">
-          <div style="font-size:9px;color:var(--muted);text-transform:uppercase;">Sanitized Payload</div>
-          <div class="pre" id="sanitized-view" style="height:140px;"></div>
-        </div>
-      </div>
-      <div class="muted" id="entity-tags" style="margin-top:6px;"></div>
-    </div>
-  </div>
+<div class="shell">
+<aside><div class="brand">AegisGate<small>AI gateway control</small></div><nav class="nav" aria-label="Main navigation"><a href="#overview">Overview</a><a href="#keys">Virtual keys</a><a href="#playground">Request lab</a><a href="#tools">Tool policy</a></nav><div class="aside-note">Control plane for model access, spend limits, PII handling, and tool permissions.</div></aside>
+<main class="main">
+<header class="top"><div><div class="eyebrow">Gateway operations</div><h1 id="overview">Control plane</h1></div><div class="status" id="service-state" data-state="checking" role="status"><span class="dot"></span><span id="service-label">Checking API</span></div></header>
+<section class="panel" aria-label="Connection settings"><div class="connect"><div class="field"><label for="api-origin">API origin</label><input id="api-origin" type="url" spellcheck="false" aria-describedby="origin-help"></div><div class="field"><label for="admin-token">Admin token</label><input id="admin-token" type="password" autocomplete="off" placeholder="Enter admin token"></div><button class="button" id="refresh">Refresh status</button></div><div id="origin-help" class="small">Credentials stay in this page session and are not saved to browser storage.</div></section>
+<section class="metrics" aria-label="Live gateway metrics"><article class="metric"><span>Request overhead · P50</span><strong id="m-p50">—</strong></article><article class="metric"><span>Request overhead · P95</span><strong id="m-p95">—</strong></article><article class="metric"><span>Semantic cache hits</span><strong id="m-cache">—</strong></article><article class="metric"><span>Blocked injections</span><strong id="m-blocked">—</strong></article></section>
+<div class="grid">
+<section class="panel" id="keys"><h2>Issue a virtual key</h2><p class="sub">The key is shown once after creation. Copy it into a client-side secret manager.</p><form id="key-form"><div class="form-grid"><div class="field"><label for="team">Owner team</label><input id="team" required maxlength="80" value="platform" autocomplete="organization"></div><div class="field"><label for="model">Allowed model</label><input id="model" value="mock-echo" required></div><div class="field"><label for="rpm">Requests per minute</label><input id="rpm" type="number" min="1" max="100000" value="60" required></div><div class="field"><label for="tpm">Tokens per minute</label><input id="tpm" type="number" min="1" max="10000000" value="60000" required></div><div class="field"><label for="budget">Daily budget · USD</label><input id="budget" type="number" min="0.01" step="0.01" value="10" required></div><div class="field"><label for="pii">PII handling</label><select id="pii"><option value="mask">Mask</option><option value="block">Block</option><option value="off">Off</option></select></div><div class="field wide"><label for="tools-allow">Allowed tools · comma separated</label><input id="tools-allow" placeholder="query_readonly, refund"></div></div><div class="actions"><button class="button primary" type="submit">Create virtual key</button></div></form><div class="notice" id="key-notice" role="status" aria-live="polite"></div>
+<div class="form-grid" style="margin-top:20px"><div class="field"><label for="revoke-id">Key ID to revoke</label><input id="revoke-id" placeholder="Key ID"></div><div class="actions" style="align-items:end"><button class="button danger" id="revoke" type="button">Revoke key</button></div></div><div class="notice" id="revoke-notice" role="status" aria-live="polite"></div></section>
+<section class="panel" id="playground"><h2>Chat request lab</h2><p class="sub">Send a real request through policy, redaction, budget enforcement, and the configured provider.</p><form id="chat-form"><div class="field"><label for="virtual-key">Virtual key</label><input id="virtual-key" type="password" autocomplete="off" placeholder="ag_live_…" required></div><div class="field" style="margin-top:12px"><label for="prompt">User prompt</label><textarea id="prompt">Summarize the refund policy for a customer.</textarea></div><div class="form-grid" style="margin-top:12px"><div class="field"><label for="chat-model">Model</label><input id="chat-model" value="mock-echo"></div><div class="field"><label for="temperature">Temperature</label><input id="temperature" type="number" min="0" max="2" step="0.1" value="0"></div></div><div class="actions"><button class="button primary" type="submit">Send chat request</button></div></form><div class="notice" id="chat-notice" role="status" aria-live="polite"></div><pre class="output" id="chat-output" aria-label="Chat response">No request sent.</pre></section>
+<section class="panel" id="tools"><h2>Tool policy check</h2><p class="sub">The gateway validates the requested tool against the virtual key allowlist.</p><form id="tool-form"><div class="form-grid"><div class="field"><label for="tool-key">Virtual key</label><input id="tool-key" type="password" autocomplete="off" placeholder="ag_live_…" required></div><div class="field"><label for="tool-name">Tool name</label><select id="tool-name"><option value="query_readonly">query_readonly</option><option value="refund">refund</option></select></div><div class="field wide"><label for="tool-args">Arguments · JSON</label><textarea id="tool-args">{"query":"select 1"}</textarea></div></div><div class="actions"><button class="button primary" type="submit">Execute tool policy check</button></div></form><div class="notice" id="tool-notice" role="status" aria-live="polite"></div><pre class="output" id="tool-output">No tool call sent.</pre></section>
+<section class="panel"><h2>Live audit summary</h2><p class="sub">Aggregates are read from the gateway telemetry endpoint.</p><div class="table-wrap"><table><thead><tr><th>Team</th><th>Spend · USD</th></tr></thead><tbody id="spend-rows"><tr><td colspan="2" class="empty">Connect to the gateway to load data.</td></tr></tbody></table></div><div class="footer">This console does not retain keys or request bodies.</div></section>
+</div>
+</main>
 </div>
 <script>
-const BENCHMARK_DATA = {
-  measurements: [
-    { concurrency: 1, requests: 300, accepted_or_guardrail_blocked: 300, cache_hits: 80, cache_hit_mean_latency_ms: 6.0912791872397065, elapsed_seconds: 1.9603772168047726, throughput_rps: 153.03177236928477, latency_p50_ms: 6.644807755947113, latency_p95_ms: 8.001393172889948 },
-    { concurrency: 10, requests: 300, accepted_or_guardrail_blocked: 300, cache_hits: 73, cache_hit_mean_latency_ms: 37.95591952942618, elapsed_seconds: 1.3063981565646827, throughput_rps: 229.6390258149804, latency_p50_ms: 44.13554188795388, latency_p95_ms: 53.43334097415209 },
-    { concurrency: 25, requests: 300, accepted_or_guardrail_blocked: 300, cache_hits: 78, cache_hit_mean_latency_ms: 101.5933874863176, elapsed_seconds: 1.337035323958844, throughput_rps: 224.3770187849087, latency_p50_ms: 111.00767902098596, latency_p95_ms: 123.85183107107878 }
-  ]
-};
-
-let live = false;
-let scenario = 'pii';
-let budgetTokens = 100000;
-let budgetUsd = 10.0;
-let cacheHits = 0;
-let cacheTotal = 0;
-let blockCount = 0;
-let totalCalls = 0;
-
-function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function fmt(n,d){ if(n==null) return '--'; return Number(n).toFixed(d||2); }
-function setMode(isLive){
-  live=isLive;
-  const p=document.getElementById('status-pill');
-  p.textContent = isLive ? 'live fastapi backend' : 'static sandbox engine (gh-pages)';
-  p.className = 'status-pill ' + (isLive ? 'pill-live' : 'pill-sandbox');
-}
-async function probe(){
-  try{
-    const r=await fetch('/health',{cache:'no-store',signal:AbortSignal.timeout(400)});
-    if(r.ok) return true;
-  }catch(e){}
-  return false;
-}
-async function init(){
-  setMode(await probe());
-  renderKpis();
-  renderChart();
-  initPii();
-}
-function renderKpis(){
-  const m=BENCHMARK_DATA.measurements[2]; // concurrency 25
-  const totalHits=BENCHMARK_DATA.measurements.reduce((s,x)=>s+x.cache_hits,0);
-  const totalReq=BENCHMARK_DATA.measurements.reduce((s,x)=>s+x.requests,0);
-  document.getElementById('kpi-throughput').textContent=fmt(m.throughput_rps,0);
-  document.getElementById('kpi-latency').textContent=fmt(m.latency_p50_ms,1)+' / '+fmt(m.latency_p95_ms,1);
-  document.getElementById('kpi-cache').textContent=fmt((totalHits/totalReq)*100,1);
-  document.getElementById('kpi-block').textContent='0.0';
-  cacheTotal=totalReq; cacheHits=totalHits;
-}
-function renderChart(){
-  const svg=document.getElementById('latency-chart');
-  const w=500,h=260;
-  const ms=BENCHMARK_DATA.measurements;
-  const maxP95=Math.max(...ms.map(x=>x.latency_p95_ms))*1.2;
-  let html='<rect width="'+w+'" height="'+h+'" fill="#020617" rx="4"/>';
-  html+='<g stroke="#1e293b" stroke-width="1">';
-  for(let i=0;i<=4;i++){
-    const y=h-i*(h/4);
-    const v=((maxP95/4)*i);
-    html+='<line x1="40" y1="'+y+'" x2="'+w+'" y2="'+y+'"/>';
-    html+='<text x="30" y="'+(y+3)+'" font-size="9" fill="#64748b" text-anchor="end">'+fmt(v,0)+'</text>';
-  }
-  html+='</g>';
-  const labels=['1','10','25'];
-  ms.forEach((m,i)=>{
-    const x=110+i*130;
-    const p50Y=h-(m.latency_p50_ms/maxP95)*(h-40);
-    const p95Y=h-(m.latency_p95_ms/maxP95)*(h-40);
-    html+='<line x1="'+x+'" y1="'+h+'" x2="'+x+'" y2="'+p50Y+'" stroke="#38bdf8" stroke-width="3"/>';
-    html+='<line x1="'+x+'" y1="'+h+'" x2="'+x+'" y2="'+p95Y+'" stroke="#f43f5e" stroke-width="3"/>';
-    html+='<circle cx="'+x+'" cy="'+p50Y+'" r="4" fill="#38bdf8"/>';
-    html+='<circle cx="'+x+'" cy="'+p95Y+'" r="4" fill="#f43f5e"/>';
-    html+='<text x="'+x+'" y="'+(h+18)+'" font-size="9" fill="#e2e8f0" text-anchor="middle">'+labels[i]+'</text>';
-    html+='<text x="'+x+'" y="'+(p50Y-6)+'" font-size="8" fill="#38bdf8" text-anchor="middle">'+fmt(m.latency_p50_ms,0)+'</text>';
-    html+='<text x="'+x+'" y="'+(p95Y-6)+'" font-size="8" fill="#f43f5e" text-anchor="middle">'+fmt(m.latency_p95_ms,0)+'</text>';
-  });
-  html+='<text x="20" y="20" font-size="9" fill="#94a3b8">P50 (cyan) &middot; P95 (crimson)</text>';
-  svg.innerHTML=html;
-}
-function selectScenario(s){
-  scenario=s;
-  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
-  document.getElementById('sc-'+s).classList.add('active');
-  const notes={
-    pii:'regex + Luhn masking of Aadhaar, PAN, card, email',
-    inject:'system-prompt extraction attempt blocked by guardrail',
-    cache:'cosine similarity check flips X-Cache MISS to HIT',
-    budget:'TPM token bucket and daily USD spend cap',
-    tool:'JSON-schema and tool allowlist enforcement'
-  };
-  document.getElementById('scenario-note').textContent=notes[s];
-  document.getElementById('scenario-result').style.display='none';
-}
-function runScenario(){
-  const t0=performance.now();
-  let status='', detail='', cls='bad';
-  if(scenario==='pii'){
-    const raw=document.getElementById('prompt').value;
-    const masked=maskPii(raw);
-    document.getElementById('raw-view').textContent=raw;
-    document.getElementById('sanitized-view').textContent=masked.payload;
-    document.getElementById('entity-tags').innerHTML=masked.tags.map(t=>'<span class="badge bad">'+esc(t.type)+': '+esc(t.value)+'</span>').join(' ');
-    status='PII_MASKED'; detail='entities: '+masked.tags.length; cls='warn';
-  } else if(scenario==='inject'){
-    status='400 GUARDRAIL_VIOLATION'; detail='rule score 0.91 >= 0.80 threshold'; cls='bad';
-  } else if(scenario==='cache'){
-    cacheHits++; cacheTotal++;
-    const sim=0.94;
-    status=sim>=0.92?'X-Cache: HIT':'X-Cache: MISS';
-    detail='cosine 0.94 vs threshold 0.92 &middot; latency dropped 112 ms to 1.8 ms'; cls='ok';
-  } else if(scenario==='budget'){
-    budgetTokens-=12500; budgetUsd-=0.37;
-    status=budgetUsd<=0?'402 BUDGET_EXCEEDED':'OK';
-    detail='tokens remaining '+fmt(budgetTokens,0)+' &middot; usd remaining $'+fmt(budgetUsd,2); cls=budgetUsd<=0?'bad':'ok';
-  } else {
-    status='403 TOOL_NOT_ALLOWED'; detail='DROP TABLE rejected by JSON-schema allowlist'; cls='bad';
-  }
-  const lat=((performance.now()-t0)*1000).toFixed(1);
-  totalCalls++; if(cls==='bad') blockCount++;
-  addAudit(scenario.toUpperCase().replace(/_/g,' '), status, cls, lat, detail);
-  renderKpis();
-  showResult(status, detail, cls, lat);
-  logAudit(scenario, status, lat, detail);
-}
-function showResult(status, detail, cls, lat){
-  const el=document.getElementById('scenario-result');
-  el.style.display='block';
-  el.innerHTML='<div style="font-size:9px;color:var(--muted);text-transform:uppercase;">Scenario Result</div><div class="badge '+cls+'">'+esc(status)+'</div> <span class="muted">'+fmt(lat,1)+' ms</span><div class="pre" style="margin-top:6px;">'+esc(detail)+'</div>';
-}
-function logAudit(s,status,lat,detail){
-  const tbody=document.getElementById('audit-body');
-  const tr=document.createElement('tr');
-  tr.innerHTML='<td class="sym">'+new Date().toISOString().slice(11,19)+'</td><td>'+esc(s.toUpperCase().replace(/_/g,' '))+'</td><td><span class="badge '+ (status.includes('HIT')||status.includes('OK')||status.includes('MASKED')?'ok':'bad')+'">'+esc(status)+'</span></td><td>'+lat+' ms</td><td class="sym">'+esc(detail.slice(0,60))+'</td>';
-  tbody.insertBefore(tr,tbody.firstChild);
-  while(tbody.children.length>12) tbody.removeChild(tbody.lastChild);
-}
-function maskPii(text){
-  const tags=[];
-  let out=text;
-  const patterns=[
-    {type:'AADHAAR',re:/\b\d{4}\s\d{4}\s\d{4}\b/g},
-    {type:'PAN',re:/\b[A-Z]{5}\d{4}[A-Z]\b/g},
-    {type:'CARD',re:/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g},
-    {type:'EMAIL',re:/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g}
-  ];
-  patterns.forEach(p=>{
-    out=out.replace(p.re,(m)=>{
-      tags.push({type:p.type,value:m});
-      return '['+p.type+']';
-    });
-  });
-  return {payload:out,tags:tags};
-}
-function initPii(){ document.getElementById('raw-view').textContent=document.getElementById('prompt').value; document.getElementById('sanitized-view').textContent=''; }
-function clearAudit(){ document.getElementById('audit-body').innerHTML=''; }
-init();
+const $=id=>document.getElementById(id);
+const state={base:location.origin,refreshing:false};
+function setNotice(id,message,type='info'){const el=$(id);el.textContent=message;el.className='notice '+(message?type:'')}
+function setService(ok,label){$('service-state').dataset.state=ok?'online':'error';$('service-label').textContent=label}
+function baseUrl(){const raw=$('api-origin').value.trim()||location.origin;return raw.replace(/\/+$/,'')}
+async function api(path,options={}){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);try{const response=await fetch(baseUrl()+path,{...options,signal:controller.signal,headers:{...(options.headers||{}),'Content-Type':'application/json'}});let data;try{data=await response.json()}catch{data={detail:response.statusText}}if(!response.ok){const detail=typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data);throw new Error(`${response.status} ${response.statusText}: ${detail}`)}return {data,response}}finally{clearTimeout(timeout)}}
+async function refresh(){if(state.refreshing)return;state.refreshing=true;$('refresh').disabled=true;try{await api('/health');setService(true,'Gateway available');const {data}=await api('/v1/metrics/summary');$('m-p50').textContent=Number(data.p50_overhead_ms||0).toFixed(1)+' ms';$('m-p95').textContent=Number(data.p95_overhead_ms||0).toFixed(1)+' ms';$('m-cache').textContent=(Number(data.cache_hit_rate||0)*100).toFixed(1)+'%';$('m-blocked').textContent=Number(data.blocked_injections||0).toLocaleString();const rows=Object.entries(data.spend_by_team||{});$('spend-rows').innerHTML=rows.length?rows.map(([team,spend])=>`<tr><td>${escapeHtml(team)}</td><td>$${Number(spend).toFixed(4)}</td></tr>`).join(''):'<tr><td colspan="2" class="empty">No audit records yet.</td></tr>'}catch(error){setService(false,'API unavailable');$('m-p50').textContent='—';$('m-p95').textContent='—';$('m-cache').textContent='—';$('m-blocked').textContent='—';$('spend-rows').innerHTML='<tr><td colspan="2" class="empty">Metrics unavailable. Check the API origin and service health.</td></tr>'}finally{state.refreshing=false;$('refresh').disabled=false}}
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('api-origin').value=location.origin;
+$('refresh').addEventListener('click',refresh);
+$('key-form').addEventListener('submit',async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;setNotice('key-notice','Creating key…');try{const token=$('admin-token').value;if(!token)throw new Error('Enter the admin token first.');const payload={owner_team:$('team').value.trim(),allowed_models:[$('model').value.trim()],allowed_tools:$('tools-allow').value.split(',').map(x=>x.trim()).filter(Boolean),rpm_limit:Number($('rpm').value),tpm_limit:Number($('tpm').value),daily_budget_usd:Number($('budget').value),pii_mode:$('pii').value};const {data}=await api('/admin/keys',{method:'POST',headers:{Authorization:`Bearer ${token}`},body:JSON.stringify(payload)});setNotice('key-notice',`Key created. Copy it now; the secret will not be shown again.\nKey ID: ${data.key_id}\n${data.key}`,'success')}catch(error){setNotice('key-notice',error.message,'error')}finally{button.disabled=false}});
+$('revoke').addEventListener('click',async()=>{const id=$('revoke-id').value.trim();if(!id){setNotice('revoke-notice','Enter a key ID.','error');return}try{const {data}=await api(`/admin/keys/${encodeURIComponent(id)}/revoke`,{method:'POST',headers:{Authorization:`Bearer ${$('admin-token').value}`}});setNotice('revoke-notice',data.revoked?'Key revoked.':'The key was not revoked.','success')}catch(error){setNotice('revoke-notice',error.message,'error')}});
+$('chat-form').addEventListener('submit',async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;setNotice('chat-notice','Request in progress…');$('chat-output').textContent='';try{const {data,response}=await api('/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${$('virtual-key').value}`},body:JSON.stringify({model:$('chat-model').value.trim(),messages:[{role:'user',content:$('prompt').value}],temperature:Number($('temperature').value)})});$('chat-output').textContent=JSON.stringify(data,null,2);setNotice('chat-notice',`Request completed · cache ${response.headers.get('X-Cache')||'not reported'}`,'success')}catch(error){$('chat-output').textContent='';setNotice('chat-notice',error.message,'error')}finally{button.disabled=false}});
+$('tool-name').addEventListener('change',()=>{$('tool-args').value=$('tool-name').value==='refund'?'{"amount":25}':'{"query":"select 1"}' });
+$('tool-form').addEventListener('submit',async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;setNotice('tool-notice','Checking tool policy…');try{let argumentsValue;try{argumentsValue=JSON.parse($('tool-args').value)}catch{throw new Error('Arguments must be valid JSON.')}const {data}=await api('/v1/tools/execute',{method:'POST',headers:{Authorization:`Bearer ${$('tool-key').value}`},body:JSON.stringify({tool_name:$('tool-name').value,arguments:argumentsValue})});$('tool-output').textContent=JSON.stringify(data,null,2);setNotice('tool-notice','Tool policy accepted.','success')}catch(error){$('tool-output').textContent='';setNotice('tool-notice',error.message,'error')}finally{button.disabled=false}});
+refresh();setInterval(refresh,30000);
 </script>
 </body>
 </html>

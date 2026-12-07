@@ -1,12 +1,16 @@
 import time, uuid, json, os, asyncio
+from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, Header, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 from . import db
 from .auth import virtual_key, require_admin, digest
 from .proxy import complete
 
+ROOT = Path(__file__).resolve().parents[1]
+STATIC_DIR = ROOT / "static"
 redis = None
 
 @asynccontextmanager
@@ -21,6 +25,13 @@ async def lifespan(app):
     await redis.aclose(); await db.close()
 
 app = FastAPI(title="aegisgate", lifespan=lifespan)
+
+
+@app.get("/")
+async def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 class KeyCreate(BaseModel):
     owner_team: str
     allowed_models: list[str] = ["mock-echo"]
